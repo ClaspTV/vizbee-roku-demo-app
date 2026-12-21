@@ -1,278 +1,190 @@
 '********************************************************************
-' Vizbee Screen SDK
-' Copyright (c) 2014-2020 Vizbee Inc.
-' All Rights Reserved.
-'
-' VizbeeSDKTask
-' *******************************************************************
-
-' -------------
-' Init methods
-' -------------
-
 sub init()
-
-    'Create the port
-    m.port = CreateObject("roMessagePort")
-    m.top.observeField("rafCallbackData", m.port)
-    m.top.observeField("ssaiAdCallbackData", m.port)
-    m.top.observeField("eventInfo", m.port)
-    m.top.observeField("metricsEventInfo", m.port)
-
-    ' By default, monitor videoNode for status
-    m.top.shouldMonitorVideoPlayer = true
-
-    m.currentVideoInfoURL = invalid
-    m.currentVideoIDFromSync = invalid
-
-    m.top.functionName = "execute"
+m.port = CreateObject("roMessagePort")
+m.top.observeField("rafCallbackData", m.port)
+m.top.observeField("ssaiAdCallbackData", m.port)
+m.top.observeField("eventInfo", m.port)
+m.top.observeField("metricsEventInfo", m.port)
+m.top.observeField("customAttributesForMetrics", m.port)
+m.top.observeField("preferredAudioLanguage", m.port)
+m.top.observeField("startVideoFailureInfo", m.port)
+m.top.observeField("videoStopReasonInfo", m.port)
+m.currentVideoInfo = invalid
+m.currentVideoIDFromSync = invalid
+m.top.observeField("videoStatus", m.port)
+m.lastConnectedDevicesSignature = invalid
+m.lastVideoPlayerState = ""
+m.hadSenders = false
+m.top.functionName = "execute"
 end sub
-
 function execute() as boolean
-
-    vizbee_log("INFO", "VizbeeSDKTask::execute")
-
-    ' Get input params to initialise SDK
-    sdkInitParams = m.top.sdkInitParams
-    if sdkInitParams = invalid
-        return false
-    end if
-
-    ' Set SDK env
-    if sdkInitParams.options.isProduction
-        VZB().GetOptions().SetProduction()
-    else
-        VZB().GetOptions().SetStaging()
-    end if
-
-    ' Set launch parameters
-    VZB().GetOptions().setLaunchParameters(sdkInitParams.rokuLaunchParams)
-
-    ' Set customAttributes
-    VZB().GetOptions().SetCustomAttributesForMetrics(sdkInitParams.options.customAttributes)
-
-    ' Initialize Vizbee SDK
-    VZB().Start(sdkInitParams.appId, getSDKAdapter())
-
-    ' Failed to initialize Vizbee SDK,
-    ' so returning from this function which inturn will STOP the task
-    isVizbeeSDKInitialized = VZB().config.isActive
-    if NOT isVizbeeSDKInitialized
-        return isVizbeeSDKInitialized
-    end if
-
-    m.global.addFields({ VizbeeConfig: VZB().config.properties })
-
-    ' Set hostAppFeatureFlags
-    m.top.onHostAppFeatureFlags = VZB().GetHostAppFeatureFlags()
-
-    while(true)
-        msg = wait(250, m.port)
-
-        ' Vizbee monitor screen
-        VZB().MonitorScreen(msg, m.port, "MainScreen", true)
-
-        ' Handle video failure when video node is not available
-        ' Usecases:
-        ' 1. The host app is not able to resolve
-        ' 2. The host app is not able to start playback due to authentication failure
-        if m.top.startVideoFailureInfo <> invalid then
-            VZB().SendStartVideoFailure(m.top.startVideoFailureInfo)
-            m.top.startVideoFailureInfo = invalid
-        end if
-
-        if m.top.videoStopReasonInfo <> invalid then
-            VZB().SendVideoStopWithReason(m.top.videoStopReasonInfo)
-            m.top.videoStopReasonInfo = invalid
-        end if
-
-        ' Vizbee monitor video
-        videoPlayer = m.top.videoPlayer
-        if videoPlayer <> invalid
-
-            if m.top.shouldMonitorVideoPlayer
-                VZB().MonitorSGVideo(videoPlayer)
-            end if
-
-            videoPlayerState = videoPlayer.state
-            if isVideoStartedFromSync() and isVideoFinished(videoPlayerState)
-                m.currentVideoIDFromSync = invalid
-                m.top.onFinishVideo = { reason: videoPlayerState }
-            end if
-        end if
-
-        ' 
-        msgType = type(msg)
-        if msgType = "roSGNodeEvent"
-            if msg.getField() = "rafCallbackData"
-                rafCallBackData = msg.getData()
-                VZB().onRafCallbackData(rafCallBackData)
-            else if msg.getField() = "ssaiAdCallbackData"
-                ssaiAdCallbackData = msg.getData()
-                VZB().onSSAIAdCallbackData(ssaiAdCallbackData)
-            else if msg.getField() = "eventInfo"
-                eventInfo = msg.getData()
-                VZB().onEventInfo(eventInfo)
-            else if msg.getField() = "metricsEventInfo"
-                metricsEventInfo = msg.getData()
-                VZB().logEvent(metricsEventInfo.name, metricsEventInfo.properties)
-            end if
-        end if
-    end while
-    return true
+sdkInitParams = m.top.sdkInitParams
+if sdkInitParams = invalid
+return false
+end if
+if sdkInitParams.options.isProduction
+VZB().GetOptions().SetProduction()
+else
+VZB().GetOptions().SetStaging()
+end if
+VZB().GetOptions().setLaunchParameters(sdkInitParams.rokuLaunchParams)
+VZB().GetOptions().SetCustomAttributesForMetrics(sdkInitParams.options.customAttributes)
+VZB().GetOptions().SetConfigServiceHostProxy(sdkInitParams.options.configServiceHostProxy)
+VZB().Start(sdkInitParams.appId, getSDKAdapter())
+isVizbeeSDKInitialized = VZB().config.isActive
+if NOT isVizbeeSDKInitialized
+return isVizbeeSDKInitialized
+end if
+m.global.addFields({ VizbeeConfig: VZB().config.properties })
+m.top.onHostAppFeatureFlags = VZB().GetHostAppFeatureFlags()
+cloudConfig = m.global.VizbeeConfig
+TASK_LOOP_POLL_INTERVAL_WHEN_SENDER_CONNECTED_MS = getTaskLoopPollIntervalWhenSenderConnectedMs(cloudConfig)
+TASK_LOOP_POLL_INTERVAL_WHEN_NO_SENDER_CONNECTED_MS = getTaskLoopPollIntervalWhenNoSenderConnectedMs(cloudConfig)
+m.taskLoopPollIntervalMs = TASK_LOOP_POLL_INTERVAL_WHEN_SENDER_CONNECTED_MS
+while(true)
+waitMs = m.taskLoopPollIntervalMs
+if vizbee_metrics_sender_wants_fast_wake() then waitMs = 100
+msg = wait(waitMs, m.port)
+VZB().MonitorScreen(msg, m.port, "MainScreen", true)
+connectedSenders = VZB().GetConnectedSenders()
+updateConnectedDevices(m, connectedSenders)
+m.taskLoopPollIntervalMs = TASK_LOOP_POLL_INTERVAL_WHEN_NO_SENDER_CONNECTED_MS
+hasSenders = type(connectedSenders) = "roArray" and connectedSenders.count() > 0
+if hasSenders
+m.taskLoopPollIntervalMs = TASK_LOOP_POLL_INTERVAL_WHEN_SENDER_CONNECTED_MS
+end if
+m.hadSenders = hasSenders
+checkVideoFinished()
+if type(msg) = "roSGNodeEvent"
+field = msg.getField()
+if field = "rafCallbackData"
+rafCallBackData = msg.getData()
+VZB().onRafCallbackData(rafCallBackData)
+else if field = "ssaiAdCallbackData"
+ssaiAdCallbackData = msg.getData()
+VZB().onSSAIAdCallbackData(ssaiAdCallbackData)
+else if field = "eventInfo"
+eventInfo = msg.getData()
+VZB().onEventInfo(eventInfo)
+else if field = "metricsEventInfo"
+metricsEventInfo = msg.getData()
+if metricsEventInfo <> invalid then VZB().logEvent(metricsEventInfo.name, metricsEventInfo.properties)
+else if field = "customAttributesForMetrics"
+customAttributes = msg.getData()
+VZB().GetOptions().SetCustomAttributesForMetrics(customAttributes)
+else if field = "preferredAudioLanguage"
+preferredAudioLanguage = msg.getData()
+VZB().onPreferredAudioLanguageChange(preferredAudioLanguage)
+else if field = "startVideoFailureInfo"
+startVideoFailureInfo = msg.getData()
+if startVideoFailureInfo <> invalid then VZB().SendStartVideoFailure(startVideoFailureInfo)
+else if field = "videoStopReasonInfo"
+videoStopReasonInfo = msg.getData()
+if videoStopReasonInfo <> invalid then VZB().SendVideoStopWithReason(videoStopReasonInfo)
+else if field = "videoStatus"
+onVideoStatus(msg.getData())
+end if
+end if
+end while
+return true
 end function
-
-' ----------------
-' Helper methods
-' ----------------
-
+function getTaskLoopPollIntervalWhenSenderConnectedMs(config as object) as integer
+defaultValue = 900
+if config = invalid or config.features = invalid then return defaultValue
+configValue = config.features.sdkTaskPollIntervalWhenSenderConnectedMs
+if configValue <> invalid and type(configValue) = "roInt" then return configValue
+return defaultValue
+end function
+function getTaskLoopPollIntervalWhenNoSenderConnectedMs(config as object) as integer
+defaultValue = 1500
+if config = invalid or config.features = invalid then return defaultValue
+configValue = config.features.sdkTaskPollIntervalWhenNoSenderConnectedMs
+if configValue <> invalid and type(configValue) = "roInt" then return configValue
+return defaultValue
+end function
+sub updateConnectedDevices(taskScope as object, connectedSenders as object)
+signature = FormatJson(connectedSenders)
+if signature = taskScope.lastConnectedDevicesSignature then return
+taskScope.lastConnectedDevicesSignature = signature
+taskScope.top.onConnectedDevices = connectedSenders
+end sub
+sub onVideoStatus(status as dynamic)
+if type(status) <> "roAssociativeArray" then return
+state = status.state
+if type(state) = "String" or type(state) = "roString" then m.lastVideoPlayerState = state
+if type(status.vzbVideoInfo) = "roAssociativeArray" then m.currentVideoInfo = status.vzbVideoInfo
+VZB().MonitorVideoStatus(status)
+checkVideoFinished()
+end sub
+sub checkVideoFinished()
+if NOT isVideoFinished(m.lastVideoPlayerState) then return
+if NOT isVideoStartedFromSync() then return
+m.currentVideoIDFromSync = invalid
+m.top.onFinishVideo = { reason: m.lastVideoPlayerState }
+end sub
 function isVideoFinished(state as string) as boolean
-    return state = "stopped" OR state = "finished" OR state = "error"
+return vizbee_videostate_isEnd(state)
 end function
-
 function isVideoStartedFromSync() as boolean
-
-    videoInfo = m.top.videoInfo
-    return videoInfo <> invalid and vizbee_util().isEqual(m.currentVideoIDFromSync, videoInfo.guid)
+if m.currentVideoIDFromSync = invalid then return false
+videoInfo = m.currentVideoInfo
+return videoInfo <> invalid and vizbee_guards_isEqual(m.currentVideoIDFromSync, videoInfo.guid)
 end function
-
-' ----------------
-' Adapter methods
-' ----------------
-
-' @function getSDKAdapter
-' @description
-' This method returns an object with all playback methods that will be invoked by Vizbee SDK when command is 
-' received from mobile device
-
+function shouldPollVideoPlayer(lastPlayerState as dynamic, checkVideoNow as boolean, isVideoIdle as boolean) as boolean
+if checkVideoNow then return true
+if NOT isPlayerStoppedState(lastPlayerState) then return true
+return NOT isVideoIdle
+end function
+function isPlayerStoppedState(state as dynamic) as boolean
+if type(state) <> "String" and type(state) <> "roString" then return false
+return state = "none" OR state = "stopped" OR state = "finished" OR state = "error"
+end function
 function getSDKAdapter() as object
-
-    myTask = m
-    return {
-        task: myTask
-
-        startVideo: startVideo
-        pauseVideo: pauseVideo
-        playVideo: playVideo
-        seekVideoSegment: seekVideo
-        stopVideo: stopVideo
-
-        getVideoInfo: getVideoInfo
-
-        onEvent: onEvent
-    }
+myTask = m
+return {
+task: myTask
+startVideo: startVideo
+pauseVideo: pauseVideo
+playVideo: playVideo
+seekVideoSegment: seekVideo
+stopVideo: stopVideo
+changeAudioTrackById: changeAudioTrackById
+onEvent: onEvent
+onPresenceEvent: onPresenceEvent
+}
 end function
-
-' @function startVideo
-' @param {Object}  videoInfo
-'        {String}  videoInfo.guid
-'        {String}  videoInfo.url
-'        {Integer} videoInfo.startTime
-'        {boolean} videoInfo.isLive
-'        {String}  videoInfo.title
-'        {String}  videoInfo.subtitle
-'        {String}  videoInfo.desc
-'        {String}  videoInfo.imgurl
-'        {Object}  videoInfo.customstreaminfo
-'        {Object}  videoInfo.custommetadata
-' @description
-' This method is invoked by Vizbee SDK when a start command is received from the mobile device
-' to initiate playback of a video.
-
 sub startVideo(videoInfo as object)
-
-    if videoInfo <> invalid
-
-        vizbee_log("INFO", "VizbeeSDKTask::startVideo", videoInfo)
-        m.task.currentVideoIDFromSync = videoInfo.guid
-        m.task.top.onStartVideo = videoInfo
-    end if
+if videoInfo <> invalid
+m.task.currentVideoIDFromSync = videoInfo.guid
+m.task.lastVideoPlayerState = ""
+m.task.top.onStartVideo = videoInfo
+end if
 end sub
-
-' @function pauseVideo
-' @param {roSGNode of type video} player
-' @description
-' This method is invoked by Vizbee SDK when a pause command is received from the mobile device.
-
-sub pauseVideo(player as object)
-
-    vizbee_log("INFO", "VizbeeSDKTask::pauseVideo")
-    m.task.top.onPauseVideo = {
-        player: player
-    }
+sub pauseVideo()
+m.task.top.onPauseVideo = {}
 end sub
-
-' @function playVideo
-' @param {roSGNode of type video} player
-' @description
-' This method is invoked by Vizbee SDK when a play command is received from the mobile device.
-
-sub playVideo(player as object)
-
-    vizbee_log("INFO", "VizbeeSDKTask::playVideo")
-    m.task.top.onPlayVideo = {
-        player: player
-    }
+sub playVideo()
+m.task.top.onPlayVideo = {}
 end sub
-
-' @function seekVideo
-' @param {Number} offsetMs - offset in milliseconds
-' @description
-' This method is invoked by Vizbee SDK when a seek command is received from the mobile device.
-
 sub seekVideo(offsetMs as longinteger)
-
-    vizbee_log("INFO", "VizbeeSDKTask::seekVideo - " + offsetMs.toStr())
-    m.task.top.onSeekVideo = {
-        offsetMs: offsetMs
-    }
+m.task.top.onSeekVideo = {
+offsetMs: offsetMs
+}
 end sub
-
-' @function stopVideo
-' @param {roSGNode of type video} player
-'        {String} stopReason - stop_reason_unknown, stop_by_user or stop_implicit
-' @description
-' This method is invoked by Vizbee SDK when a stop command is received from the mobile device.
-' The stopReason indicates whether the user invoked the stop explicitly or,
-' the Vizbee SDK implicitly sent a stop because the user switched the video.
-' NOTE: You can ignore stopReason unless you want to create custom UI experiences while switching videos.
-
-sub stopVideo(player as object, stopReason as string)
-
-    vizbee_log("INFO", "VizbeeSDKTask::stopVideo - " + stopReason)
-    m.task.top.onStopVideo = {
-        player: player
-        stopReason: stopReason
-    }
+sub changeAudioTrackById(trackId as string)
+m.task.top.onChangeAudioTrackById = {
+trackId: trackId
+}
 end sub
-
-function getVideoInfo(sgVideoNode as object) as dynamic
-
-    if sgVideoNode <> invalid and sgVideoNode.content <> invalid
-
-        ' we use the stream url to identify the video change
-        videoUrl = sgVideoNode.content.url
-        if videoUrl <> m.currentVideoInfoURL
-
-            m.task.top.videoInfo = invalid
-            m.currentVideoInfoURL = videoUrl
-            m.task.top.onGetVideoInfo = {
-                sgVideoNode: sgVideoNode
-            }
-        end if
-        return m.task.top.videoInfo
-    end if
-
-    return invalid
-end function
-
-' @function onEvent
-' @param {Object}  eventInfo
-' @description
-' This method is invoked by Vizbee SDK when a custom event is received from the mobile device.
-
+sub stopVideo(stopReason as dynamic)
+m.task.top.onStopVideo = {
+stopReason: stopReason
+}
+end sub
 sub onEvent(eventInfo as object)
-
-    vizbee_log("INFO", "VizbeeSDKTask::onEvent", eventInfo)
-    m.task.top.onEvent = eventInfo
+m.task.top.onEvent = eventInfo
+end sub
+sub onPresenceEvent(presenceEventInfo as object)
+updateConnectedDevices(m.task, VZB().GetConnectedSenders())
+m.task.top.onPresenceEvent = presenceEventInfo
 end sub

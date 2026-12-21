@@ -39,7 +39,7 @@
 sub startVideo(event as object)
 
     videoInfo = event.getData()
-    vizbee_log("INFO", "MyVizbeeManager::startVideo - Deeplinking to start video: " + FormatJson(videoInfo))
+    print "MyVizbeeManager::startVideo - Deeplinking to start video: " + FormatJson(videoInfo)
 
     item = getItemByGUID(videoinfo.guid, m.global.playlist)
     if (invalid <> item) then
@@ -52,10 +52,11 @@ sub startVideo(event as object)
 
         m.global.scene.selectedVideoContent = nodeitem
     else
-        vizbee_log("PROD", "MyVizbeeManager::startVideo - Could not resolve GUID")
+        print "MyVizbeeManager::startVideo - Could not resolve GUID"
         nodeitem = createObject("RoSGNode","ContentNode")
         nodeitem.stream = {url: videoInfo.url}
         nodeitem.url = videoInfo.url
+        nodeitem.live = (videoInfo.isLive = true)
         'nodeitem.streamFormat = "hls"
         nodeitem.HDPosterUrl = videoInfo.imgurl
         nodeitem.hdBackgroundImageUrl = videoInfo.imgurl
@@ -151,11 +152,29 @@ end sub
 '         {Object}  videoInfo.customstreaminfo
 '         {Object}  videoInfo.custommetadata
 ' @description
-' function getVideoInfo(sgVideoNode) as Object
+' The SDK asks for this once per video, when the player has content.
+function getVideoInfo(sgVideoNode as object) as object
 
-'     print "MyVizbeeManager::getVideoInfo"
-'     ' Implement your getVideoInfo here
-' end function
+    if sgVideoNode = invalid then return invalid
+    content = sgVideoNode.content
+    if content = invalid then return invalid
+
+    ' Playlist items and videos started from the phone both set id to the guid
+    guid = content.id
+    if guid = invalid or guid = "" then guid = content.guid
+    if guid = invalid then guid = ""
+
+    imgurl = content.HDPosterUrl
+    if imgurl = invalid then imgurl = ""
+
+    return {
+        guid: guid.toStr()
+        isLive: (content.live = true)
+        title: content.title
+        imgurl: imgurl
+        url: content.url
+    }
+end function
 
 '-----------------------------------------------------------------
 ' Implement this 'onEvent' method for your application if needed

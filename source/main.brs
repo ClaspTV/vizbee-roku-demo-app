@@ -1,4 +1,3 @@
-library "Roku_Ads.brs"
 sub RunUserInterface(args)
 
     m.screen = CreateObject("roSGScreen")
@@ -107,12 +106,7 @@ sub OnChangeSelectedVideoContent()
 end sub
 
 sub PlayContent()
-    playAds = false
-    if (playAds) then
-        PlayContentWithRAFAds()
-    else
-        PlayContentWithoutAds()
-    end if
+    PlayContentWithoutAds()
 end sub
 
 sub PlayContentWithoutAds()
