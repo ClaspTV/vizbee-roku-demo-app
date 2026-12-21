@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<component name="VizbeeVideoStatusMonitor" extends="Node">
+<script type="text/brightscript" uri="./shared/VizbeeVideoState.brs"/>
+<script type="text/brightscript" uri="./VizbeeVideoStatusMonitor.brs"/>
+<interface>
+<field id="videoNode" type="node"/>
+<field id="shouldMonitor" type="boolean" alwaysNotify="true"/>
+<field id="hasSenders" type="boolean" alwaysNotify="true"/>
+<field id="intervalWithSendersMs" type="integer" value="900"/>
+<field id="intervalWithNoSendersMs" type="integer" value="110000"/>
+<field id="videoStatus" type="assocarray" alwaysNotify="true"/>
+</interface>
+</component>

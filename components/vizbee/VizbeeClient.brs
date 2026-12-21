@@ -26,6 +26,7 @@ function VizbeeClientInstance() as object
     
     ' init
     self.initVizbeeWithLaunchArgs = initVizbeeWithLaunchArgs
+    self.initVizbeeWithOptions = initVizbeeWithOptions
 
     ' video node monitor
     self.startVideoNodeMonitor = startVideoNodeMonitor
@@ -39,6 +40,15 @@ function VizbeeClientInstance() as object
     self.registerForEvent = registerForEvent
     self.unregisterForEvent = unregisterForEvent
     self.sendEventWithName = sendEventWithName
+
+    ' custom attributes for metrics
+    self.setCustomAttributesForMetrics = setCustomAttributesForMetrics
+
+    ' user preference apis
+    self.setPreferredAudioLanguage = setPreferredAudioLanguage
+    self.getPreferredAudioLanguage = getPreferredAudioLanguage
+
+    self.SDK_VERSION = "4.6.0"
 
     ' enums
     self.AdAdapterTypes = {
@@ -57,6 +67,10 @@ function VizbeeClientInstance() as object
         AD_CLOSE: "Close",
         AD_ERROR: "Error",
         AD_SKIP: "Skip",
+        ' Google IMA spelling - monitorGoogleDAI below referenced AD_SKIPPED while
+        ' only AD_SKIP existed, so skipped ads reached the SDK with an invalid
+        ' event type and were dropped before any state update
+        AD_SKIPPED: "Skipped",
         AD_PAUSE: "Pause",
         AD_Resume: "Resume"
     }
@@ -67,39 +81,69 @@ end function
 ' Public functions
 '--------------------
 
+'--------------
+' Init APIs
+'--------------
+
 ' Initialize Vizbee SDK with Roku app launch arguments
 function initVizbeeWithLaunchArgs(args as Object) as boolean
 
-    if args = invalid
-        print "VizbeeClient::initVizbeeWithLaunchArgs - Vizbee INIT FAILED due to invalid launch args."
+    sdkInitOptions = {
+        rokuLaunchParams: args
+    }
+
+    return m.initVizbeeWithOptions(sdkInitOptions)
+end function
+
+' @function initVizbeeWithOptions
+' @param {Object}  sdkInitOptions
+'        {Object}  sdkInitOptions.rokuLaunchParams - Roku app launch parameters
+'        {Object}  sdkInitOptions.customAttributes - (Optional) host app custom attributes for metrics
+'        {String}  sdkInitOptions.configServiceHostProxy - (Optional) host app custom config domain proxy
+' @description
+' This method is used to initialize the VizbeeSDK with options.
+function initVizbeeWithOptions(sdkInitOptions as Object) as boolean
+
+    if sdkInitOptions = invalid
+        print "VizbeeClient::initVizbeeWithOptions - Vizbee INIT FAILED due to invalid sdkInitOptions."
+        return false
+    end if
+
+    rokuLaunchParams = sdkInitOptions.rokuLaunchParams
+    if rokuLaunchParams = invalid
+        print "VizbeeClient::initVizbeeWithOptions - Vizbee INIT FAILED due to invalid launch parameters."
         return false
     end if
 
     appInfo = CreateObject( "roAppInfo" )
     vizbeeAppID = appInfo.GetValue("vizbee_app_id")
     if vizbeeAppID = "" or vizbeeAppID = "vzb*********"
-        print "VizbeeClient::initVizbeeWithLaunchArgs - Vizbee INIT FAILED due to invalid app id."
-        print "VizbeeClient::initVizbeeWithLaunchArgs - Check that you have added the vizbee_app_id field in manifest file."
+        print "VizbeeClient::initVizbeeWithOptions - Vizbee INIT FAILED due to invalid app id."
+        print "VizbeeClient::initVizbeeWithOptions - Check that you have added the vizbee_app_id field in manifest file."
         return false
     end if
     
     ' Create a SINGLETON instance of MyVizbeeManager
-    
     globalNode = getGlobalAA().global
     if globalNode = invalid 
-        print "VizbeeClient::initVizbeeWithLaunchArgs - Vizbee INIT IGNORED due to invalid global node."
+        print "VizbeeClient::initVizbeeWithOptions - Vizbee INIT IGNORED due to invalid global node."
+        return false
     end if  
     if globalNode.VZBManager = invalid
     
         globalNode.addField("VZBManager","node",false)
         globalNode.VZBManager = CreateObject("roSGNode", "MyVizbeeManager")
-        globalNode.VZBManager.callFunc("initVizbeeSDK", vizbeeAppID, args)
+        globalNode.VZBManager.callFunc("initVizbeeSDK", vizbeeAppID, rokuLaunchParams, sdkInitOptions)
     else
-        print "VizbeeClient::initVizbeeWithLaunchArgs - Vizbee INIT IGNORED due to duplicate init call."
+        print "VizbeeClient::initVizbeeWithOptions - Vizbee INIT IGNORED due to duplicate init call."
     end if
 
     return true
 end function
+
+'--------------
+' Video Monitor APIs
+'--------------
 
 ' Pass video node to Vizbee SDK to monitor video events
 function startVideoNodeMonitor(videoNode as Object) as void
@@ -119,6 +163,10 @@ function stopVideoNodeMonitor(videoNode) as void
         vzbManager.shouldMonitorVideoNode = false
     end if
 end function
+
+'--------------
+' Ad Monitor APIs
+'--------------
 
 ' Pass CSAI RAF events to Vizbee SDK
 function rafAdTrackingCallback(obj = invalid as dynamic, eventType = invalid as dynamic, ctx = invalid as dynamic) as void
@@ -175,6 +223,10 @@ function monitorGoogleDAI(imaInstance as dynamic) as void
     end function)
 end function
 
+'--------------
+' Custom Event APIs
+'--------------
+
 ' @function registerForEvent
 ' @param {String} eventName
 ' @param {Object} eventHandler
@@ -209,6 +261,48 @@ function sendEventWithName(eventName as string, eventData as object) as void
     if vzbManager <> invalid
         vzbManager.callFunc("sendEventWithName", eventName, eventData)
     end if
+end function
+
+'--------------
+' Custom Attributes APIs
+'--------------
+
+' @function setCustomAttributesForMetrics
+' @param {Object} customAttributes
+' @description
+' This method is used to set custom attributes for metrics.
+function setCustomAttributesForMetrics(customAttributes as object) as void
+    vzbManager = getVZBManager()
+    if vzbManager <> invalid
+        vzbManager.callFunc("setCustomAttributesForMetrics", customAttributes)
+    end if
+end function
+
+'--------------
+' User preference APIs
+'--------------
+
+' @function setPreferredAudioLanguage
+' @param {String} language
+' @description
+' This method is used to set the preferred audio language.
+function setPreferredAudioLanguage(language as string) as void
+    vzbManager = getVZBManager()
+    if vzbManager <> invalid
+        vzbManager.callFunc("setPreferredAudioLanguage", language)
+    end if
+end function
+
+' @function getPreferredAudioLanguage
+' @return {String} language
+' @description
+' This method is used to get the preferred audio language.
+function getPreferredAudioLanguage() as string
+    vzbManager = getVZBManager()
+    if vzbManager <> invalid
+        return vzbManager.callFunc("getPreferredAudioLanguage")
+    end if
+    return ""
 end function
 
 '--------------------

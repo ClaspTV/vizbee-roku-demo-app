@@ -1,4 +1,3 @@
-library "Roku_Ads.brs"
 sub RunUserInterface(args)
 
     m.screen = CreateObject("roSGScreen")
@@ -107,12 +106,7 @@ sub OnChangeSelectedVideoContent()
 end sub
 
 sub PlayContent()
-    playAds = false
-    if (playAds) then
-        PlayContentWithRAFAds()
-    else
-        PlayContentWithoutAds()
-    end if
+    PlayContentWithoutAds()
 end sub
 
 sub PlayContentWithoutAds()
@@ -151,51 +145,52 @@ function GetPlayListArray()
 
     ' Create a playlist
     item1 = {}
-    item1.stream = { url: "http://content.claspws.tv/pcfhls/Magma/master.m3u8" }
-    item1.url = "http://content.claspws.tv/pcfhls/Magma/master.m3u8"
+    item1.stream = { url: "https://d2zihajmogu5jn.cloudfront.net/elephantsdream/hls/ed_hd.m3u8" }
+    item1.url = "https://d2zihajmogu5jn.cloudfront.net/elephantsdream/hls/ed_hd.m3u8"
     item1.streamFormat = "hls"
-    item1.HDPosterUrl = "https://designshack.net/wp-content/uploads/3-2.jpg"
-    item1.hdBackgroundImageUrl = "https://designshack.net/wp-content/uploads/3-2.jpg"
-    item1.title = "Documentary"
-    item1.description = "HLS Video"
-    item1.guid = "sintel"
-    item1.id = "sintel"
+    item1.HDPosterUrl = "https://s3.amazonaws.com/vizbee/images/demoapp/elephants_dream.jpg"
+    item1.hdBackgroundImageUrl = "https://s3.amazonaws.com/vizbee/images/demoapp/elephants_dream.jpg"
+    item1.title = "Elephants Dream"
+    item1.description = "Free HLS video"
+    item1.guid = "elephants"
+    item1.id = "elephants"
     result.push(item1)
 
     item2 = {}
-    item2.stream = { url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/big_buck_bunny_1080p.mp4" }
-    item2.url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/big_buck_bunny_1080p.mp4"
-    item2.streamFormat = "mp4"
-    item2.HDPosterUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/Big_buck_bunny_poster_big.jpg/220px-Big_buck_bunny_poster_big.jpg"
-    item2.hdBackgroundImageUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/Big_buck_bunny_poster_big.jpg/220px-Big_buck_bunny_poster_big.jpg"
-    item2.title = "Big Buck Bunny"
-    item2.description = "MP4"
-    item2.guid = "bigbuck"
-    item2.id = "bigbuck"
+    item2.stream = { url: "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8" }
+    item2.url = "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8"
+    item2.streamFormat = "hls"
+    item2.HDPosterUrl = "https://s3.amazonaws.com/vizbee/images/demoapp/20732e42e9cec9dcf99dc305cb6615e3.jpg"
+    item2.hdBackgroundImageUrl = "https://s3.amazonaws.com/vizbee/images/demoapp/20732e42e9cec9dcf99dc305cb6615e3.jpg"
+    item2.title = "Tears of Steel"
+    item2.description = "Thousands of years ago, five African tribes war over a meteorite containing the metal vibranium. One warrior ingests a heart-shaped herb affected by the metal and gains superhuman abilities, becoming the first Black Panther."
+    item2.guid = "tears"
+    item2.id = "tears"
     result.push(item2)
 
     item3 = {}
-    item3.stream = { url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/CastVideos/hls/TearsOfSteel.m3u8" }
-    item3.url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/CastVideos/hls/TearsOfSteel.m3u8"
+    item3.stream = { url: "https://ireplay.tv/test/blender.m3u8" }
+    item3.url = "https://ireplay.tv/test/blender.m3u8"
     item3.streamFormat = "hls"
-    item3.HDPosterUrl = "https://designshack.net/wp-content/uploads/16-9.jpg"
-    item3.hdBackgroundImageUrl = "https://designshack.net/wp-content/uploads/16-9.jpg"
-    item3.title = "Random Movie"
-    item3.description = "Kapoww"
-    item3.guid = "tears"
-    item3.id = "tears"
+    item3.HDPosterUrl = "https://chiefit.me/wp-content/uploads/2018/04/Akamai-Logo835x396.jpg"
+    item3.hdBackgroundImageUrl = "https://chiefit.me/wp-content/uploads/2018/04/Akamai-Logo835x396.jpg"
+    item3.title = "Akamai Live Stream"
+    item3.description = "Live stream subtitle"
+    item3.live = true
+    item3.guid = "akamai-live-stream"
+    item3.id = "akamai-live-stream"
     result.push(item3)
 
     item4 = {}
-    item4.stream = { url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/CastVideos/hls/ElephantsDream.m3u8" }
-    item4.url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/CastVideos/hls/ElephantsDream.m3u8"
-    item4.streamFormat = "hls"
-    item4.HDPosterUrl = "https://designshack.net/wp-content/uploads/1-1.jpg"
-    item4.hdBackgroundImageUrl = "https://designshack.net/wp-content/uploads/1-1.jpg"
-    item4.title = "Random Movie II"
-    item4.description = "Fairy Tale"
-    item4.guid = "elephants"
-    item4.id = "elephants"
+    item4.stream = { url: "https://www.peach.themazzone.com/durian/movies/sintel-1280-surround.mp4" }
+    item4.url = "https://www.peach.themazzone.com/durian/movies/sintel-1280-surround.mp4"
+    item4.streamFormat = "mp4"
+    item4.HDPosterUrl = "https://s3.amazonaws.com/vizbee/images/demoapp/sintel.jpg"
+    item4.hdBackgroundImageUrl = "https://s3.amazonaws.com/vizbee/images/demoapp/sintel.jpg"
+    item4.title = "Sintel"
+    item4.description = ""
+    item4.guid = "sintel"
+    item4.id = "sintel"
     result.push(item4)
 
     return result
